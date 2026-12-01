@@ -60,15 +60,31 @@ docker compose down
 
 The first build may take longer depending on image downloads and your machine.
 
-## Dashboard Walkthrough
+## Interactive Dashboard Walkthrough
 
-The dashboard offers three one-click **Demo Scenarios**:
+The dashboard is organized into four state-based views:
 
-1. **Normal Operation** — Restores the standard sensor settings and cloud connection. Watch readings flow through the pipeline, noise filtering, and bandwidth savings.
-2. **Sudden Equipment Spike** — Sends a burst of anomalous readings. Look for red alert points in the sensor chart and new entries in Recent Anomalies; important spikes bypass routine noise filtering.
-3. **Simulate Internet Outage** — Pauses the cloud connection. Watch the outage banner and local backup status as readings are buffered, then automatically synced after reconnecting.
+- **Overview** — A live Edge-to-Fog-to-Cloud schematic, a plain-English **Data Savings Funnel**, and key filtering, compression, resilience, and cloud-integrity metrics.
+- **Live Analytics** — Bandwidth-efficiency and sensor-telemetry charts with 15-minute, 1-hour, and 24-hour time windows.
+- **Interactive Lab** — One-click operating scenarios, sensor fleet and compression controls, and an outage/resilience simulator.
+- **Audit Ledger** — Searchable recent batches, integrity status, and a live anomaly incident feed.
 
-The savings funnel shows how the edge filter and gateway compression reduce the data sent compared with the original sensor output. The charts and recent-batch audit update as live data arrives.
+The interface uses a tactile, multi-layered instrumentation style: a marked chassis canvas, recessed chart and data wells, raised faceplates, and a floating command bar and Guided Demo drawer.
+
+### Stateful Guided Demo
+
+Open **Guided Demo** from the command bar to run the three steps in order, either individually or with **Run Full Automated Demo**:
+
+1. **Edge Noise Filtering & Compression** — Captures the current Edge dropped-event and Fog bytes-saved counters, applies the normal sensor profile, polls live APIs for five seconds, and returns a before/after delta with the active codec.
+2. **Instant Anomaly Bypass** — Snapshots the Edge anomaly counter, triggers a sensor spike, and polls until a newly flagged reading appears in Cloud storage. Its receipt includes the reading and measured detection-to-cloud latency.
+3. **Cloud Outage & Zero-Loss WAL Recovery** — Runs a 12-second outage cycle, verifies the Fog circuit opens and the local WAL buffers data, restores the Cloud link, then checks for a closed circuit, empty WAL, and increased persisted batch count. The receipt reports peak WAL usage and confirms the buffered batches were replayed and acknowledged.
+
+Each step tracks **idle**, **running**, **completed**, or **failed** state. The drawer shows live progress and a timestamped run log, preserves measured completion receipts, and offers **Reset Demo Progress**.
+
+## Team
+
+- Furquan Ahmad Khan — `23SCSE1050008`
+- Nahush Dev Verma — `23SCSE1050001`
 
 ## Repository Structure
 
