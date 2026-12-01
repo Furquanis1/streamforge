@@ -1,120 +1,87 @@
-# StreamForge
+# StreamForge — Intelligent Edge-to-Cloud Telemetry Pipeline
 
-StreamForge is a three-tier distributed telemetry pipeline demonstrating adaptive edge filtering, bounded fog aggregation, lossless compression, disk-backed failover, and idempotent cloud persistence.
+Raw IoT sensors can send far more data than a cloud service needs, wasting network bandwidth, and an internet outage can interrupt delivery. StreamForge addresses both problems in three stages: it filters routine noise at the **Edge**, compresses batches at the **Fog Gateway**, and buffers data for reliable, zero-loss delivery to the **Cloud** when connectivity returns.
 
-## System Architecture
+![StreamForge Dashboard](docs/dashboard-overview.png)
 
-```text
-+------------------+      MQTT 5       +----------------------+      gRPC       +----------------------+
-| Edge Node        | ----------------> | Fog Gateway          | --------------> | Cloud Ingest         |
-| :8083            | sensors/+/{node}  | :8082                | cloud-ingest:9090| :8081 HTTP / :9090  |
-| Virtual sensors  |                   | Micro-batcher        |                 | Decompress + verify  |
-| Welford Z-score  |                   | Columnar Delta       |                 | Redis idempotency    |
-| Adaptive deadband|                   | Delta/XOR encoding   |                 | MySQL persistence    |
-+------------------+                   | LZ4 / Zstd / GZip    |                 | SSE metrics stream   |
-                                       | Resilience4j + WAL   |                 +----------+-----------+
-                                       +----------+-----------+                            |
-                                                  |                                        |
-                                                  +------------ fog_wal:/app/wal --------+
+## Architecture
 
-Mosquitto :1883       Redis :6379       MySQL :3306       Dashboard :5173
+```mermaid
+flowchart LR
+    edge["Edge Sensors<br/>(:8083)"] -- MQTT --> broker["Mosquitto<br/>(:1883)"]
+    broker -- MQTT --> fog["Fog Gateway<br/>(:8082)"]
+    fog -- gRPC + Protobuf --> cloud["Cloud Ingest<br/>(:8081)"]
+    cloud --> mysql["MySQL<br/>(host :3308)"]
+    cloud --> redis["Redis"]
+    dashboard["React Dashboard<br/>(:5173)"] -. "Live stats" .-> edge
+    dashboard -. "Live stats" .-> fog
+    dashboard -. "Live stats" .-> cloud
 ```
 
-### Three-Tier Design Rationale
+In Docker Compose, MySQL listens on port `3306` inside the network and is published as host port `3308`. The dashboard reads live telemetry from each tier; the Fog-to-Cloud ingestion path uses gRPC and Protobuf.
 
-- **Edge:** Virtual-thread sensor workers generate telemetry. A rolling Welford Z-score filter detects anomalies, the sanity/range filter rejects invalid readings, and adaptive deadband suppresses steady-state data. Anomalies bypass filtering.
-- **Fog:** The gateway uses a bounded micro-batcher, Columnar Delta encoding, and adaptive LZ4/Zstd/GZip compression. Resilience4j retry/circuit logic plus a binary Disk WAL protect batches during cloud outages.
-- **Cloud:** gRPC receives batches, Redis provides 1-hour batch idempotency, CRC32 verifies payload integrity, and MySQL persists telemetry batches and readings. SSE publishes live pipeline snapshots.
+## Key Capabilities and Benchmark Results
 
-## Port & Service Matrix
+The figures below summarize representative end-to-end runs. Results vary with sensor traffic and compression mode; the verification script reports several measurements but does not enforce every benchmark range as a pass threshold.
 
-| Service | Host port | Container role |
-|---|---:|---|
-| Mosquitto | 1883 | MQTT broker for Edge-to-Fog transport |
-| MySQL | 3306 | Persistent batch and sensor storage |
-| Redis | 6379 | Batch idempotency and live metrics |
-| Cloud Ingest | 8081, 9090 | REST/SSE API and gRPC ingestion |
-| Fog Gateway | 8082 | MQTT batching, compression, WAL, gRPC client |
-| Edge Node | 8083 | Sensor simulation and REST control API |
-| Telemetry Dashboard | 5173 | React observability and chaos console |
+| Capability | Representative result | What the end-to-end check verifies |
+|---|---|---|
+| **Edge semantic filtering** | About **34%–39%** of routine readings filtered by the adaptive deadband; benchmark runs reported **0 missed danger spikes** with Welford Z-score anomaly bypass. | Sends an anomaly burst and reports the resulting edge reduction and anomaly count. The script does not assert the percentage range or a zero-miss threshold. |
+| **Fog adaptive compression** | About **1.24x–1.37x** compression ratio using Columnar Delta encoding and LZ4/ZSTD over Protobuf micro-batches. | Reports the cumulative compression ratio and active codec; the ratio range is not a pass threshold. |
+| **Fault-tolerant resilience** | Resilience4j circuit breaking and a CRC32-verified disk Write-Ahead Log (WAL) buffered **11+ MB** in representative outage runs; buffered data was delivered after recovery. | Confirms the circuit opens and the WAL grows during the outage, then checks that the WAL drains, the cloud batch count does not decrease, and checksum errors remain at zero. The script does not require an 11 MB minimum or compare exact event totals. |
+| **Idempotent cloud persistence** | MySQL stores batches and readings; Redis deduplicates replays, with end-to-end CRC32 checksum verification. | Checks that cloud persistence does not report checksum errors during the recovery run. |
 
-## Docker Quickstart
+## Quick Start — Run in 2 Minutes
+
+### Prerequisites
+
+- Docker Desktop with Docker Compose
+- Git
+
+### Start the stack
+
+From the repository root, build and start all **7 containers**:
 
 ```powershell
 docker compose up --build -d
-docker compose ps
 ```
 
-Open [http://localhost:5173](http://localhost:5173). Stop the stack with:
+Open the dashboard at [http://localhost:5173](http://localhost:5173). To run the automated end-to-end outage and recovery test while the stack is running:
+
+```powershell
+.\scripts\verify-e2e.ps1
+```
+
+Stop the stack cleanly when finished:
 
 ```powershell
 docker compose down
 ```
 
-Remove persisted Fog WAL data and other named volumes:
+The first build may take longer depending on image downloads and your machine.
 
-```powershell
-docker compose down -v
-```
+## Dashboard Walkthrough
 
-## Local Maven + Vite Development
+The dashboard offers three one-click **Demo Scenarios**:
 
-Start infrastructure only:
+1. **Normal Operation** — Restores the standard sensor settings and cloud connection. Watch readings flow through the pipeline, noise filtering, and bandwidth savings.
+2. **Sudden Equipment Spike** — Sends a burst of anomalous readings. Look for red alert points in the sensor chart and new entries in Recent Anomalies; important spikes bypass routine noise filtering.
+3. **Simulate Internet Outage** — Pauses the cloud connection. Watch the outage banner and local backup status as readings are buffered, then automatically synced after reconnecting.
 
-```powershell
-docker compose up -d mosquitto mysql redis
-```
+The savings funnel shows how the edge filter and gateway compression reduce the data sent compared with the original sensor output. The charts and recent-batch audit update as live data arrives.
 
-Run the Maven applications in separate terminals:
+## Repository Structure
 
-```powershell
-mvn -pl cloud-ingest -am spring-boot:run
-mvn -pl fog-gateway -am spring-boot:run
-mvn -pl edge-node -am spring-boot:run
-```
-
-Run the dashboard:
-
-```powershell
-cd telemetry-dashboard
-npm install
-npm run dev -- --host 0.0.0.0
-```
-
-Local IDE defaults remain `localhost` for MQTT and API endpoints.
-
-## Live Fault-Tolerance Demonstration
-
-1. Open `http://localhost:5173` and confirm all three tier indicators are live.
-2. Raise the Edge node count and lower the emit interval to increase traffic.
-3. Click **Trigger Anomaly Spike**. Watch Edge reduction/anomalies and the anomaly stream.
-4. Switch among `AUTO`, `LZ4`, `ZSTD`, and `GZIP`. Compare raw versus compressed bytes.
-5. Enable **Simulate Cloud Outage** for at least 8 seconds.
-6. Observe the Fog circuit breaker become `OPEN` and WAL segment/byte counts increase.
-7. Disable the outage and verify the circuit recovers and WAL drains as batches replay to MySQL.
-
-## Automated E2E and Chaos Verification
-
-PowerShell:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File ./scripts/verify-e2e.ps1
-```
-
-Linux or macOS:
-
-```bash
-./scripts/verify-e2e.sh
-```
-
-The script polls all tier APIs, triggers an Edge anomaly burst, enables a cloud outage, verifies circuit/WAL failover, restores cloud connectivity, and asserts WAL drain, batch persistence, and CRC32 integrity.
-
-## Verification Commands
-
-```powershell
-mvn clean test
-docker compose config
-cd telemetry-dashboard
-npm install
-npm run build
+```text
+streamforge/
+├── pipeline-proto/          Shared Protobuf message definitions
+├── pipeline-common/          Shared pipeline utilities and contracts
+├── edge-node/                Sensor simulator, filtering, and control API
+├── fog-gateway/              MQTT batching, compression, circuit breaker, and WAL
+├── cloud-ingest/             gRPC ingestion, persistence, and cloud APIs
+├── telemetry-dashboard/      React live dashboard and demo controls
+├── scripts/                  End-to-end verification scripts
+├── mosquitto/                MQTT broker configuration
+├── docker-compose.yml        Local seven-container stack
+└── pom.xml                   Maven multi-module build
 ```
