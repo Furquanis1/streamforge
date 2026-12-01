@@ -27,7 +27,7 @@ The figures below summarize representative end-to-end runs. Results vary with se
 | Capability | Representative result | What the end-to-end check verifies |
 |---|---|---|
 | **Edge semantic filtering** | About **34%–39%** of routine readings filtered by the adaptive deadband; benchmark runs reported **0 missed danger spikes** with Welford Z-score anomaly bypass. | Sends an anomaly burst and reports the resulting edge reduction and anomaly count. The script does not assert the percentage range or a zero-miss threshold. |
-| **Fog adaptive compression** | About **1.24x–1.37x** compression ratio using Columnar Delta encoding and LZ4/ZSTD over Protobuf micro-batches. | Reports the cumulative compression ratio and active codec; the ratio range is not a pass threshold. |
+| **Fog adaptive compression** | About **1.24x–1.37x** bandwidth reduction with Columnar Delta encoding and LZ4/ZSTD over Protobuf micro-batches. | Reports the cumulative compression ratio and active codec; the ratio range is not a pass threshold. |
 | **Fault-tolerant resilience** | Resilience4j circuit breaking and a CRC32-verified disk Write-Ahead Log (WAL) buffered **11+ MB** in representative outage runs; buffered data was delivered after recovery. | Confirms the circuit opens and the WAL grows during the outage, then checks that the WAL drains, the cloud batch count does not decrease, and checksum errors remain at zero. The script does not require an 11 MB minimum or compare exact event totals. |
 | **Idempotent cloud persistence** | MySQL stores batches and readings; Redis deduplicates replays, with end-to-end CRC32 checksum verification. | Checks that cloud persistence does not report checksum errors during the recovery run. |
 
@@ -75,11 +75,11 @@ The savings funnel shows how the edge filter and gateway compression reduce the 
 ```text
 streamforge/
 ├── pipeline-proto/          Shared Protobuf message definitions
-├── pipeline-common/          Shared pipeline utilities and contracts
-├── edge-node/                Sensor simulator, filtering, and control API
-├── fog-gateway/              MQTT batching, compression, circuit breaker, and WAL
+├── pipeline-common/         Shared pipeline utilities and contracts
+├── edge-node/               Sensor simulator, filtering, and control API
+├── fog-gateway/             MQTT batching, compression, circuit breaker, and WAL
 ├── cloud-ingest/             gRPC ingestion, persistence, and cloud APIs
-├── telemetry-dashboard/      React live dashboard and demo controls
+├── telemetry-dashboard/     React live dashboard and demo controls
 ├── scripts/                  End-to-end verification scripts
 ├── mosquitto/                MQTT broker configuration
 ├── docker-compose.yml        Local seven-container stack
