@@ -2,7 +2,7 @@
 
 Raw IoT sensors can send far more data than a cloud service needs, wasting network bandwidth, and an internet outage can interrupt delivery. StreamForge addresses both problems in three stages: it filters routine noise at the **Edge**, compresses batches at the **Fog Gateway**, and buffers data for reliable, zero-loss delivery to the **Cloud** when connectivity returns.
 
-![StreamForge Dashboard](docs/dashboard-overview.png)
+![StreamForge Dashboard](docs/dashboard-overview.png?v=3)
 
 ## Architecture
 
